@@ -4,7 +4,7 @@
 #include <ctime>
 
 #include "esp_random.h"
-#include "mbedtls/sha256.h"
+#include "psa/crypto.h"
 
 #include "esphome/components/json/json_util.h"
 #include "esphome/components/network/util.h"
@@ -130,7 +130,14 @@ void ClaudeUsage::begin_sign_in_() {
   if (this->verifier_.empty()) {
     this->verifier_ = rand_b64url(32);
     uint8_t h[32];
-    mbedtls_sha256((const uint8_t *) this->verifier_.c_str(), this->verifier_.size(), h, 0);
+    size_t h_len = 0;
+    if (psa_crypto_init() != PSA_SUCCESS ||
+        psa_hash_compute(PSA_ALG_SHA_256, (const uint8_t *) this->verifier_.c_str(), this->verifier_.size(), h,
+                         sizeof h, &h_len) != PSA_SUCCESS) {
+      this->verifier_.clear();
+      this->set_status_("Sign-in setup failed");
+      return;
+    }
     this->challenge_ = b64url(h, 32);
     this->state_ = rand_b64url(24);
   }
